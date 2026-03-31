@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SafeDrive AI - Advanced Drowsiness Detection System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        primary: '#0ea5e9',
+                        danger: '#ef4444',
+                        warning: '#f59e0b',
+                        success: '#10b981',
+                        dark: '#0f172a',
+                        darker: '#020617',
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'scan': 'scan 2s linear infinite',
+                        'alert': 'alert 0.5s ease-in-out infinite alternate',
+                    },
+                    keyframes: {
+                        scan: {
+                            '0%': { transform: 'translateY(-100%)' },
+                            '100%': { transform: 'translateY(100%)' }
+                        },
+                        alert: {
+                            '0%': { transform: 'scale(1)', opacity: '1' },
+                            '100%': { transform: 'scale(1.05)', opacity: '0.8' }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #020617 0%, #0f172a 50%, #1e293b 100%);
+            min-height: 100vh;
+        }
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .scan-line {
+            position: absolute;
+            width: 100%;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #0ea5e9, transparent);
+            box-shadow: 0 0 10px #0ea5e9;
+        }
+        .eye-grid {
+            background-image: radial-gradient(circle, rgba(14, 165, 233, 0.1) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        .status-indicator {
+            box-shadow: 0 0 20px currentColor;
+        }
+        .metric-bar {
+            transition: width 0.3s ease, background-color 0.3s ease;
+        }
+        .camera-feed {
+            background: linear-gradient(45deg, #1e293b 25%, #334155 25%, #334155 50%, #1e293b 50%, #1e293b 75%, #334155 75%, #334155);
+            background-size: 20px 20px;
+            animation: move 20s linear infinite;
+        }
+        @keyframes move {
+            0% { background-position: 0 0; }
+            100% { background-position: 20px 20px; }
+        }
+        .face-overlay {
+            border: 2px solid rgba(14, 165, 233, 0.5);
+            box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.2), inset 0 0 20px rgba(14, 165, 233, 0.1);
+        }
+        .alert-overlay {
+            background: radial-gradient(circle, rgba(239, 68, 68, 0.2) 0%, transparent 70%);
+            animation: pulse-danger 1s ease-in-out infinite;
+        }
+        @keyframes pulse-danger {
+            0%, 100% { opacity: 0.5; }
+            50% { opacity: 1; }
+        }
+    </style>
+</head>
+<body class="text-slate-200 overflow-x-hidden">
+
+    <!-- Navigation -->
+    <nav class="glass-panel sticky top-0 z-50 border-b border-slate-700">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-gradient-to-br from-primary to-blue-600 rounded-lg flex items-center justify-center shadow-lg shadow-primary/30">
+                        <i class="fas fa-shield-alt text-white text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">SafeDrive AI</h1>
+                        <p class="text-xs text-slate-400">Advanced Drowsiness Detection System</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="hidden md:flex items-center gap-2 px-3 py-1 rounded-full bg-slate-800 border border-slate-700">
+                        <div class="w-2 h-2 rounded-full bg-success animate-pulse"></div>
+                        <span class="text-xs font-mono text-slate-300">SYSTEM ONLINE</span>
+                    </div>
+                    <button onclick="toggleSettings()" class="p-2 rounded-lg hover:bg-slate-700 transition-colors">
+                        <i class="fas fa-cog text-slate-400"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- Alert Banner (Hidden by default) -->
+        <div id="alertBanner" class="hidden mb-6 rounded-xl border border-danger/50 bg-danger/10 p-4 animate-alert">
+            <div class="flex items-center gap-4">
+                <div class="w-12 h-12 rounded-full bg-danger/20 flex items-center justify-center">
+                    <i class="fas fa-exclamation-triangle text-danger text-2xl animate-bounce"></i>
+                </div>
+                <div class="flex-1">
+                    <h3 class="text-lg font-bold text-danger">DROWSINESS DETECTED!</h3>
+                    <p class="text-slate-300">Driver appears to be drowsy. Immediate attention required. Initiating safety protocols...</p>
+                </div>
+                <button onclick="acknowledgeAlert()" class="px-4 py-2 bg-danger hover:bg-red-600 text-white rounded-lg font-semibold transition-colors">
+                    Acknowledge
+                </button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- Left Column: Camera Feed -->
+            <div class="lg:col-span-2 space-y-6">
+                
+                <!-- Camera Feed Card -->
+                <div class="glass-panel rounded-2xl overflow-hidden relative">
+                    <div class="p-4 border-b border-slate-700 flex justify-between items-center">
+                        <div class="flex items-center gap-3">
+                            <i class="fas fa-video text-primary"></i>
+                            <h2 class="font-semibold">Live Detection Feed</h2>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span id="fpsCounter" class="text-xs font-mono text-slate-400">30 FPS</span>
+                            <div class="w-2 h-2 rounded-full bg-success animate-pulse"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="relative aspect-video bg-slate-900 overflow-hidden">
+                        <!-- Simulated Camera Feed -->
+                        <div id="cameraFeed" class="camera-feed w-full h-full relative">
+                            <!-- Simulated Face -->
+                            <div id="simulatedFace" class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-32 h-40 transition-all duration-300">
+                                <div class="relative w-full h-full">
+                                    <!-- Face Outline -->
+                                    <div class="absolute inset-0 border-2 border-primary/30 rounded-full face-overlay transition-all duration-300" id="faceOutline"></div>
+                                    <!-- Eyes -->
+                                    <div class="absolute top-8 left-4 w-6 h-6 bg-slate-300 rounded-full transition-all duration-100" id="leftEye">
+                                        <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-2 h-2 bg-slate-900 rounded-full"></div>
+                                    </div>
+                                    <div class="absolute top-8 right-4 w-6 h-6 bg-slate-300 rounded-full transition-all duration-100" id="rightEye">
+                                        <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-2 h-2 bg-slate-900 rounded-full"></div>
+                                    </div>
+                                    <!-- Mouth -->
+                                    <div class="absolute bottom-8 left-1/2 transform -translate-x-1/2 w-12 h-1 bg-slate-400 rounded-full"></div>
+                                </div>
+                            </div>
+                            
+                            <!-- Scan Line -->
+                            <div class="scan-line animate-scan"></div>
+                            
+                            <!-- Alert Overlay -->
+                            <div id="alertOverlay" class="hidden absolute inset-0 alert-overlay flex items-center justify-center">
+                                <div class="text-center">
+                                    <i class="fas fa-exclamation-circle text-6xl text-danger mb-2 animate-bounce"></i>
+                                    <p class="text-2xl font-bold text-danger">WARNING</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Face Detection Points -->
+                        <canvas id="faceCanvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+                    </div>
+                    
+                    <!-- Feed Controls -->
+                    <div class="p-4 bg-slate-800/50 flex justify-between items-center">
+                        <div class="flex gap-2">
+                            <button onclick="toggleSimulation()" id="simBtn" class="px-4 py-2 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2">
+                                <i class="fas fa-play"></i> Start Simulation
+                            </button>
+                            <button onclick="resetSystem()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-sm font-medium transition-colors">
+                                <i class="fas fa-redo"></i> Reset
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-4 text-sm text-slate-400">
+                            <span class="flex items-center gap-2">
+                                <i class="fas fa-eye"></i> <span id="eyeStatus">Tracking</span>
+                            </span>
+                            <span class="flex items-center gap-2">
+                                <i class="fas fa-clock"></i> <span id="sessionTime">00:00:00</span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Real-time Metrics -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <!-- EAR Metric -->
+                    <div class="glass-panel rounded-xl p-4">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-sm text-slate-400">Eye Aspect Ratio</span>
+                            <i class="fas fa-eye text-primary"></i>
+                        </div>
+                        <div class="text-2xl font-bold font-mono mb-2" id="earValue">0.35</div>
+                        <div class="w-full bg-slate-700 rounded-full h-2">
+                            <div id="earBar" class="metric-bar bg-primary h-2 rounded-full" style="width: 70%"></div>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-1">Threshold: < 0.25 = Drowsy</p>
+                    </div>
+
+                    <!-- MAR Metric -->
+                    <div class="glass-panel rounded-xl p-4">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-sm text-slate-400">Mouth Aspect Ratio</span>
+                            <i class="fas fa-surprise text-warning"></i>
+                        </div>
+                        <div class="text-2xl font-bold font-mono mb-2" id="marValue">0.15</div>
+                        <div class="w-full bg-slate-700 rounded-full h-2">
+                            <div id="marBar" class="metric-bar bg-warning h-2 rounded-full" style="width: 30%"></div>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-1">Yawn detection active</p>
+                    </div>
+
+                    <!-- Head Pose -->
+                    <div class="glass-panel rounded-xl p-4">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-sm text-slate-400">Head Position</span>
+                            <i class="fas fa-compass text-success"></i>
+                        </div>
+                        <div class="text-2xl font-bold font-mono mb-2" id="headPose">Center</div>
+                        <div class="flex gap-1 mt-2">
+                            <div class="flex-1 h-1 bg-slate-700 rounded-full overflow-hidden">
+                                <div id="headBarX" class="h-full bg-success transition-all" style="width: 50%; margin-left: 0%"></div>
+                            </div>
+                            <div class="flex-1 h-1 bg-slate-700 rounded-full overflow-hidden">
+                                <div id="headBarY" class="h-full bg-success transition-all" style="width: 50%; margin-left: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detection Graph -->
+                <div class="glass-panel rounded-2xl p-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-semibold flex items-center gap-2">
+                            <i class="fas fa-chart-line text-primary"></i>
+                            Drowsiness Probability Timeline
+                        </h3>
+                        <div class="flex gap-2">
+                            <button onclick="changeTimeRange('1m')" class="px-3 py-1 text-xs rounded bg-slate-700 hover:bg-slate-600 transition-colors">1m</button>
+                            <button onclick="changeTimeRange('5m')" class="px-3 py-1 text-xs rounded bg-primary text-white">5m</button>
+                            <button onclick="changeTimeRange('15m')" class="px-3 py-1 text-xs rounded bg-slate-700 hover:bg-slate-600 transition-colors">15m</button>
+                        </div>
+                    </div>
+                    <div class="relative h-48 w-full">
+                        <canvas id="detectionChart" class="w-full h-full"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Status & Controls -->
+            <div class="space-y-6">
+                
+                <!-- System Status Card -->
+                <div class="glass-panel rounded-2xl p-6">
+                    <h3 class="font-semibold mb-4 flex items-center gap-2">
+                        <i class="fas fa-heartbeat text-danger"></i>
+                        System Status
+                    </h3>
+                    
+                    <div class="space-y-4">
+                        <!-- Overall Status -->
+                        <div class="flex items-center justify-between p-3 rounded-lg bg-slate-800/50 border border-slate-700">
+                            <span class="text-sm">Detection Status</span>
+                            <span id="systemStatus" class="px-3 py-1 rounded-full text-xs font-bold bg-success/20 text-success border border-success/30">
+                                ACTIVE
+                            </span>
+                        </div>
+
+                        <!-- Drowsiness Level -->
+                        <div>
+                            <div class="flex justify-between text-sm mb-2">
+                                <span class="text-slate-400">Drowsiness Level</span>
+                                <span id="drowsinessPercent" class="font-mono font-bold text-success">12%</span>
+                            </div>
+                            <div class="w-full bg-slate-700 rounded-full h-3 overflow-hidden">
+                                <div id="drowsinessBar" class="h-full bg-gradient-to-r from-success via-warning to-danger transition-all duration-500" style="width: 12%"></div>
+                            </div>
+                            <div class="flex justify-between text-xs text-slate-500 mt-1">
+                                <span>Alert</span>
+                                <span>Warning</span>
+                                <span>Danger</span>
+                            </div>
+                        </div>
+
+                        <!-- Blink Rate -->
+                        <div class="grid grid-cols-2 gap-3">
+                            <div class="p-3 rounded-lg bg-slate-800/30 border border-slate-700 text-center">
+                                <div class="text-2xl font-bold font-mono text-primary" id="blinkRate">18</div>
+                                <div class="text-xs text-slate-400">Blinks/min</div>
+                            </div>
+                            <div class="p-3 rounded-lg bg-slate-800/30 border border-slate-700 text-center">
+                                <div class="text-2xl font-bold font-mono text-warning" id="yawnCount">0</div>
+                                <div class="text-xs text-slate-400">Yawns</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Safety Actions -->
+                <div class="glass-panel rounded-2xl p-6">
+                    <h3 class="font-semibold mb-4 flex items-center gap-2">
+                        <i class="fas fa-car-crash text-warning"></i>
+                        Safety Protocols
+                    </h3>
+                    
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between p-3 rounded-lg bg-slate-800/30 border border-slate-700">
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center">
+                                    <i class="fas fa-volume-up text-primary text-sm"></i>
+                                </div>
+                                <div>
+                                    <div class="text-sm font-medium">Audio Alert</div>
+                                    <div class="text-xs text-slate-400">Beep on detection</div>
+                                </div>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" checked class="sr-only peer" id="audioToggle">
+                                <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                            </label>
+                        </div>
+
+                        <div class="flex items-center justify-between p-3 rounded-lg bg-slate-800/30 border border-slate-700">
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-full bg-warning/20 flex items-center justify-center">
+                                    <i class="fas fa-sms text-warning text-sm"></i>
+                                </div>
+                                <div>
+                                    <div class="text-sm font-medium">SMS Alert</div>
+                                    <div class="text-xs text-slate-400">Notify emergency contact</div>
+                                </div>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" class="sr-only peer" id="smsToggle">
+                                <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-warning"></div>
+                            </label>
+                        </div>
+
+                        <div class="flex items-center justify-between p-3 rounded-lg bg-slate-800/30 border border-slate-700">
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-full bg-danger/20 flex items-center justify-center">
+                                    <i class="fas fa-parking text-danger text-sm"></i>
+                                </div>
+                                <div>
+                                    <div class="text-sm font-medium">Auto Park</div>
+                                    <div class="text-xs text-slate-400">Find nearest rest stop</div>
+                                </div>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" class="sr-only peer" id="parkToggle">
+                                <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-danger"></div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent Alerts -->
+                <div class="glass-panel rounded-2xl p-6">
+                    <h3 class="font-semibold mb-4 flex items-center gap-2">
+                        <i class="fas fa-history text-slate-400"></i>
+                        Detection Log
+                    </h3>
+                    <div id="alertLog" class="space-y-2 max-h-48 overflow-y-auto">
+                        <div class="text-xs text-slate-500 text-center py-4">No alerts yet</div>
+                    </div>
+                </div>
+
+                <!-- Quick Stats -->
+                <div class="glass-panel rounded-2xl p-6">
+                    <h3 class="font-semibold mb-4">Session Statistics</h3>
+                    <div class="space-y-3 text-sm">
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">Session Duration</span>
+                            <span class="font-mono" id="statsDuration">00:00:00</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">Alerts Triggered</span>
+                            <span class="font-mono text-danger" id="statsAlerts">0</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">Avg Drowsiness</span>
+                            <span class="font-mono text-success" id="statsAvg">12%</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">Safety Score</span>
+                            <span class="font-mono text-primary" id="statsScore">94/100</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Technical Details Section -->
+        <div class="mt-8 glass-panel rounded-2xl p-6">
+            <h3 class="font-semibold mb-4 flex items-center gap-2">
+                <i class="fas fa-code text-primary"></i>
+                Technical Implementation Details
+            </h3>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 text-sm">
+                <div class="p-4 bg-slate-800/30 rounded-lg border border-slate-700">
+                    <div class="text-primary font-semibold mb-2">Computer Vision</div>
+                    <ul class="space-y-1 text-slate-400 text-xs">
+                        <li>• OpenCV for face detection</li>
+                        <li>• Dlib 68-point landmarks</li>
+                        <li>• Real-time processing</li>
+                        <li>• Haar Cascades backup</li>
+                    </ul>
+                </div>
+                <div class="p-4 bg-slate-800/30 rounded-lg border border-slate-700">
+                    <div class="text-warning font-semibold mb-2">ML Algorithm</div>
+                    <ul class="space-y-1 text-slate-400 text-xs">
+                        <li>• EAR (Eye Aspect Ratio)</li>
+                        <li>• MAR (Mouth Aspect Ratio)</li>
+                        <li>• PERCLOS calculation</li>
+                        <li>• Head pose estimation</li>
+                    </ul>
+                </div>
+                <div class="p-4 bg-slate-800/30 rounded-lg border border-slate-700">
+                    <div class="text-success font-semibold mb-2">Hardware</div>
+                    <ul class="space-y-1 text-slate-400 text-xs">
+                        <li>• IR Camera (Night vision)</li>
+                        <li>• Raspberry Pi 4 / Jetson</li>
+                        <li>• GPS Module</li>
+                        <li>• 4G/LTE Connectivity</li>
+                    </ul>
+                </div>
+                <div class="p-4 bg-slate-800/30 rounded-lg border border-slate-700">
+                    <div class="text-danger font-semibold mb-2">Safety Features</div>
+                    <ul class="space-y-1 text-slate-400 text-xs">
+                        <li>• Multi-level alerts</li>
+                        <li>• Emergency contact</li>
+                        <li>• Cloud logging</li>
+                        <li>• Auto emergency brake</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="glass-panel rounded-2xl max-w-md w-full p-6 border border-slate-600">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-bold">System Settings</h3>
+                <button onclick="toggleSettings()" class="text-slate-400 hover:text-white">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-2">EAR Threshold</label>
+                    <input type="range" min="0.1" max="0.4" step="0.01" value="0.25" class="w-full accent-primary" id="earThreshold">
+                    <div class="flex justify-between text-xs text-slate-400 mt-1">
+                        <span>0.10 (Strict)</span>
+                        <span id="earThresholdVal">0.25</span>
+                        <span>0.40 (Lenient)</span>
+                    </div>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium mb-2">Alert Sensitivity</label>
+                    <select class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2 text-sm">
+                        <option>Low - Only critical alerts</option>
+                        <option selected>Medium - Balanced</option>
+                        <option>High - Early warning</option>
+                    </select>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium mb-2">Emergency Contact</label>
+                    <input type="tel" placeholder="+1 (555) 000-0000" class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2 text-sm">
+                </div>
+            </div>
+            
+            <button onclick="toggleSettings()" class="w-full mt-6 bg-primary hover:bg-blue-600 text-white py-2 rounded-lg font-medium transition-colors">
+                Save Settings
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // System State
+        let isRunning = false;
+        let simulationInterval;
+        let chartInterval;
+        let sessionStartTime;
+        let alertCount = 0;
+        let drowsinessHistory = [];
+        let currentDrowsiness = 12;
+        
+        // Canvas Setup
+        const canvas = document.getElementById('detectionChart');
+        const ctx = canvas.getContext('2d');
+        
+        function resizeCanvas() {
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // Chart Drawing
+        function drawChart() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Grid lines
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < 5; i++) {
+                const y = (canvas.height / 4) * i;
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+            
+            if (drowsinessHistory.length < 2) return;
+            
+            // Draw line
+            ctx.strokeStyle = '#0ea5e9';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            
+            const stepX = canvas.width / (drowsinessHistory.length - 1);
+            
+            drowsinessHistory.forEach((val, idx) => {
+                const x = idx * stepX;
+                const y = canvas.height - (val / 100 * canvas.height);
+                if (idx === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+            
+            // Fill area
+            ctx.lineTo(canvas.width, canvas.height);
+            ctx.lineTo(0, canvas.height);
+            ctx.fillStyle = 'rgba(14, 165, 233, 0.1)';
+            ctx.fill();
+            
+            // Draw threshold line
+            const thresholdY = canvas.height - (70 / 100 * canvas.height);
+            ctx.strokeStyle = '#ef4444';
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(0, thresholdY);
+            ctx.lineTo(canvas.width, thresholdY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        // Simulation Logic
+        function toggleSimulation() {
+            const btn = document.getElementById('simBtn');
+            if (isRunning) {
+                stopSimulation();
+                btn.innerHTML = '<i class="fas fa-play"></i> Start Simulation';
+                btn.classList.remove('bg-danger', 'hover:bg-red-600');
+                btn.classList.add('bg-primary', 'hover:bg-blue-600');
+            } else {
+                startSimulation();
+                btn.innerHTML = '<i class="fas fa-stop"></i> Stop Simulation';
+                btn.classList.remove('bg-primary', 'hover:bg-blue-600');
+                btn.classList.add('bg-danger', 'hover:bg-red-600');
+            }
+        }
+
+        function startSimulation() {
+            isRunning = true;
+            sessionStartTime = Date.now();
+            
+            // Update session timer
+            setInterval(updateSessionTime, 1000);
+            
+            // Simulate drowsiness detection
+            simulationInterval = setInterval(() => {
+                // Random fluctuation
+                const change = (Math.random() - 0.5) * 10;
+                currentDrowsiness = Math.max(5, Math.min(95, currentDrowsiness + change));
+                
+                // Occasional spike (simulating drowsiness)
+                if (Math.random() > 0.95) {
+                    currentDrowsiness = Math.min(95, currentDrowsiness + 30);
+                    triggerAlert();
+                }
+                
+                updateMetrics();
+                updateFaceSimulation();
+                
+                // Update history
+                drowsinessHistory.push(currentDrowsiness);
+                if (drowsinessHistory.length > 50) drowsinessHistory.shift();
+                drawChart();
+                
+            }, 500);
+            
+            // FPS Counter
+            setInterval(() => {
+                document.getElementById('fpsCounter').textContent = Math.floor(28 + Math.random() * 4) + ' FPS';
+            }, 1000);
+        }
+
+        function stopSimulation() {
+            isRunning = false;
+            clearInterval(simulationInterval);
+        }
+
+        function resetSystem() {
+            stopSimulation();
+            currentDrowsiness = 12;
+            drowsinessHistory = [];
+            alertCount = 0;
+            document.getElementById('alertLog').innerHTML = '<div class="text-xs text-slate-500 text-center py-4">No alerts yet</div>';
+            document.getElementById('statsAlerts').textContent = '0';
+            updateMetrics();
+            drawChart();
+            
+            const btn = document.getElementById('simBtn');
+            btn.innerHTML = '<i class="fas fa-play"></i> Start Simulation';
+            btn.classList.remove('bg-danger', 'hover:bg-red-600');
+            btn.classList.add('bg-primary', 'hover:bg-blue-600');
+        }
+
+        function updateMetrics() {
+            // Update drowsiness display
+            const bar = document.getElementById('drowsinessBar');
+            const percent = document.getElementById('drowsinessPercent');
+            const status = document.getElementById('systemStatus');
+            
+            bar.style.width = currentDrowsiness + '%';
+            percent.textContent = Math.floor(currentDrowsiness) + '%';
+            
+            // Color coding
+            if (currentDrowsiness < 30) {
+                percent.className = 'font-mono font-bold text-success';
+                status.className = 'px-3 py-1 rounded-full text-xs font-bold bg-success/20 text-success border border-success/30';
+                status.textContent = 'ACTIVE';
+            } else if (currentDrowsiness < 70) {
+                percent.className = 'font-mono font-bold text-warning';
+                status.className = 'px-3 py-1 rounded-full text-xs font-bold bg-warning/20 text-warning border border-warning/30';
+                status.textContent = 'CAUTION';
+            } else {
+                percent.className = 'font-mono font-bold text-danger';
+                status.className = 'px-3 py-1 rounded-full text-xs font-bold bg-danger/20 text-danger border border-danger/30';
+                status.textContent = 'CRITICAL';
+            }
+            
+            // Update EAR
+            const ear = 0.35 - (currentDrowsiness / 100 * 0.2);
+            document.getElementById('earValue').textContent = ear.toFixed(2);
+            document.getElementById('earBar').style.width = (ear / 0.4 * 100) + '%';
+            
+            // Update MAR (yawn detection)
+            const mar = 0.15 + (currentDrowsiness > 60 ? 0.2 : 0);
+            document.getElementById('marValue').textContent = mar.toFixed(2);
+            document.getElementById('marBar').style.width = (mar / 0.5 * 100) + '%';
+            
+            // Update blink rate
+            const blinkRate = 15 + Math.floor(Math.random() * 8) + (currentDrowsiness > 50 ? -5 : 0);
+            document.getElementById('blinkRate').textContent = blinkRate;
+            
+            // Stats
+            document.getElementById('statsAvg').textContent = Math.floor(currentDrowsiness) + '%';
+            const score = Math.max(0, 100 - currentDrowsiness);
+            document.getElementById('statsScore').textContent = score + '/100';
+        }
+
+        function updateFaceSimulation() {
+            const leftEye = document.getElementById('leftEye');
+            const rightEye = document.getElementById('rightEye');
+            const faceOutline = document.getElementById('faceOutline');
+            
+            // Simulate eye closure based on drowsiness
+            const eyeOpenness = Math.max(0.2, 1 - (currentDrowsiness / 100));
+            leftEye.style.transform = `scaleY(${eyeOpenness})`;
+            rightEye.style.transform = `scaleY(${eyeOpenness})`;
+            
+            // Face outline color
+            if (currentDrowsiness > 70) {
+                faceOutline.style.borderColor = 'rgba(239, 68, 68, 0.8)';
+                faceOutline.style.boxShadow = '0 0 0 4px rgba(239, 68, 68, 0.3), inset 0 0 20px rgba(239, 68, 68, 0.2)';
+                document.getElementById('alertOverlay').classList.remove('hidden');
+                document.getElementById('eyeStatus').textContent = 'CRITICAL';
+                document.getElementById('eyeStatus').classList.add('text-danger');
+            } else if (currentDrowsiness > 30) {
+                faceOutline.style.borderColor = 'rgba(245, 158, 11, 0.8)';
+                faceOutline.style.boxShadow = '0 0 0 4px rgba(245, 158, 11, 0.3), inset 0 0 20px rgba(245, 158, 11, 0.2)';
+                document.getElementById('alertOverlay').classList.add('hidden');
+                document.getElementById('eyeStatus').textContent = 'WARNING';
+                document.getElementById('eyeStatus').classList.remove('text-danger');
+                document.getElementById('eyeStatus').classList.add('text-warning');
+            } else {
+                faceOutline.style.borderColor = 'rgba(14, 165, 233, 0.5)';
+                faceOutline.style.boxShadow = '0 0 0 4px rgba(14, 165, 233, 0.2), inset 0 0 20px rgba(14, 165, 233, 0.1)';
+                document.getElementById('alertOverlay').classList.add('hidden');
+                document.getElementById('eyeStatus').textContent = 'Tracking';
+                document.getElementById('eyeStatus').classList.remove('text-danger', 'text-warning');
+            }
+            
+            // Random head movement
+            const headX = (Math.random() - 0.5) * 10;
+            const headY = (Math.random() - 0.5) * 10;
+            document.getElementById('headBarX').style.marginLeft = (50 + headX) + '%';
+            document.getElementById('headBarY').style.marginLeft = (50 + headY) + '%';
+            
+            // Head pose text
+            if (Math.abs(headX) > 3) {
+                document.getElementById('headPose').textContent = headX > 0 ? 'Right' : 'Left';
+            } else {
+                document.getElementById('headPose').textContent = 'Center';
+            }
+        }
+
+        function triggerAlert() {
+            if (currentDrowsiness > 70) {
+                alertCount++;
+                document.getElementById('statsAlerts').textContent = alertCount;
+                
+                // Show banner
+                document.getElementById('alertBanner').classList.remove('hidden');
+                
+                // Add to log
+                const log = document.getElementById('alertLog');
+                if (alertCount === 1) log.innerHTML = '';
+                
+                const time = new Date().toLocaleTimeString();
+                const entry = document.createElement('div');
+                entry.className = 'flex items-center gap-2 p-2 rounded bg-danger/10 border border-danger/30 text-xs';
+                entry.innerHTML = `
+                    <i class="fas fa-exclamation-circle text-danger"></i>
+                    <span class="font-mono text-slate-400">${time}</span>
+                    <span class="text-danger font-semibold">Drowsiness detected (${Math.floor(currentDrowsiness)}%)</span>
+                `;
+                log.insertBefore(entry, log.firstChild);
+                
+                // Play sound if enabled
+                if (document.getElementById('audioToggle').checked) {
+                    playAlertSound();
+                }
+                
+                // Increment yawn count occasionally
+                if (Math.random() > 0.7) {
+                    const yawnEl = document.getElementById('yawnCount');
+                    yawnEl.textContent = parseInt(yawnEl.textContent) + 1;
+                }
+            }
+        }
+
+        function acknowledgeAlert() {
+            document.getElementById('alertBanner').classList.add('hidden');
+            currentDrowsiness = Math.max(20, currentDrowsiness - 20);
+        }
+
+        function playAlertSound() {
+            // Create oscillator beep
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.frequency.value = 800;
+            oscillator.type = 'square';
+            gainNode.gain.setValueAtTime(0.1, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.5);
+        }
+
+        function updateSessionTime() {
+            if (!isRunning) return;
+            const elapsed = Math.floor((Date.now() - sessionStartTime) / 1000);
+            const hours = Math.floor(elapsed / 3600).toString().padStart(2, '0');
+            const minutes = Math.floor((elapsed % 3600) / 60).toString().padStart(2, '0');
+            const seconds = (elapsed % 60).toString().padStart(2, '0');
+            
+            const timeStr = `${hours}:${minutes}:${seconds}`;
+            document.getElementById('sessionTime').textContent = timeStr;
+            document.getElementById('statsDuration').textContent = timeStr;
+        }
+
+        function toggleSettings() {
+            const modal = document.getElementById('settingsModal');
+            modal.classList.toggle('hidden');
+        }
+
+        function changeTimeRange(range) {
+            // Visual feedback only
+            event.target.parentElement.querySelectorAll('button').forEach(btn => {
+                btn.classList.remove('bg-primary', 'text-white');
+                btn.classList.add('bg-slate-700');
+            });
+            event.target.classList.remove('bg-slate-700');
+            event.target.classList.add('bg-primary', 'text-white');
+        }
+
+        // EAR Threshold slider
+        document.getElementById('earThreshold').addEventListener('input', (e) => {
+            document.getElementById('earThresholdVal').textContent = e.target.value;
+        });
+
+        // Initialize
+        updateMetrics();
+        drawChart();
+    </script>
+</body>
+</html>
+
+
+
+
+
+
+
+
